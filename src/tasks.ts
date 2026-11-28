@@ -5,7 +5,6 @@ export interface Task {
   createdAt: string;
 }
 
-// ##
 // Almacenamiento en memoria. En el Paso 2 lo cambiamos por PostgreSQL con Docker Compose.
 export class TaskStore {
   private tasks: Task[] = [];
