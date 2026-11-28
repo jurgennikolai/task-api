@@ -10,9 +10,14 @@ export function createApp(store = new TaskStore()) {
     res.json({ status: "ok", uptime: process.uptime() });
   });
 
-  app.get("/tasks", (_req, res) => {
+  app.get("/tasks", (req, res) => {
+    const { done } = req.query;
+    if (done === "true" || done === "false") {
+      return res.json(store.list().filter((t) => t.done === (done === "true")));
+    }
     res.json(store.list());
   });
+
 
   app.get("/tasks/:id", (req, res) => {
     const task = store.get(Number(req.params.id));

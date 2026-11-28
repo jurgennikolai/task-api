@@ -9,6 +9,13 @@ describe("tasks-api", () => {
     expect(res.body.status).toBe("ok");
   });
 
+  it("GET /tasks responde ok", async () => {
+    const res = await request(createApp()).get("/tasks");
+    expect(res.status).toBe(200);
+    expect(res.body.length).toBe(0);
+  });
+  
+
   it("crea, lista, actualiza y borra una tarea", async () => {
     const app = createApp();
 
