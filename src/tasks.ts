@@ -37,4 +37,8 @@ export class TaskStore {
     this.tasks = this.tasks.filter((t) => t.id !== id);
     return this.tasks.length < before;
   }
+
+  cuatro(){
+    const myconst = "Hola"
+  }
 }

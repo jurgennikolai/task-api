@@ -31,6 +31,7 @@ npm start          # ejecuta la versión compilada
 | GET | `/health` | Estado del servicio |
 | GET | `/tasks` | Lista de tareas |
 | GET | `/tasks/:id` | Una tarea |
+| GET | `/ready` | Indica si la app puede atender (revisa la base de datos) |
 | POST | `/tasks` | Crea una tarea `{ "title": "..." }` |
 | PATCH | `/tasks/:id` | Actualiza `{ "title"?: "...", "done"?: true }` |
 | DELETE | `/tasks/:id` | Borra una tarea |
