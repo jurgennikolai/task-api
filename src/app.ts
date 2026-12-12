@@ -1,53 +1,95 @@
-import express, { Request, Response } from "express";
-import { TaskStore } from "./tasks";
+import express, { NextFunction, Request, Response } from "express";
+import { TaskRepository } from "./repository";
+import { MemoryTaskRepository } from "./memory-repository";
 
-export function createApp(store = new TaskStore()) {
+const MAX_TITLE_LENGTH = 100;
+
+// Express 4 no captura errores de funciones async: este envoltorio los pasa al manejador de errores.
+const handle =
+  (fn: (req: Request, res: Response) => Promise<unknown>) => (req: Request, res: Response, next: NextFunction) =>
+    fn(req, res).catch(next);
+
+export function createApp(repo: TaskRepository = new MemoryTaskRepository()) {
   const app = express();
   app.use(express.json());
 
-  // Health check: lo usarán Docker, el pipeline de CI y las probes de Kubernetes.
-  app.get("/health", (_req: Request, res: Response) => {
+  // Liveness: ¿el proceso está vivo? No depende de la base de datos.
+  app.get("/health", (_req, res) => {
     res.json({ status: "ok", uptime: process.uptime() });
   });
 
-  app.get("/tasks", (req, res) => {
-    const { done } = req.query;
-    if (done === "true" || done === "false") {
-      return res.json(store.list().filter((t) => t.done === (done === "true")));
-    }
-    res.json(store.list());
-  });
+  // Readiness: ¿puede atender tráfico? Comprueba la base de datos.
+  app.get(
+    "/ready",
+    handle(async (_req, res) => {
+      try {
+        await repo.ping();
+        res.json({ status: "ready" });
+      } catch {
+        res.status(503).json({ status: "not ready" });
+      }
+    }),
+  );
 
+  app.get(
+    "/tasks",
+    handle(async (req, res) => {
+      const { done } = req.query;
+      const filter = done === "true" || done === "false" ? { done: done === "true" } : {};
+      res.json(await repo.list(filter));
+    }),
+  );
 
-  app.get("/tasks/:id", (req, res) => {
-    const task = store.get(Number(req.params.id));
-    if (!task) return res.status(404).json({ error: "Tarea no encontrada" });
-    res.json(task);
-  });
+  app.get(
+    "/tasks/:id",
+    handle(async (req, res) => {
+      const task = await repo.get(Number(req.params.id));
+      if (!task) return res.status(404).json({ error: "Tarea no encontrada" });
+      res.json(task);
+    }),
+  );
 
-  app.post("/tasks", (req, res) => {
-    const title = req.body?.title;
-    if (typeof title !== "string" || title.trim() === "") {
-      return res.status(400).json({ error: "El campo 'title' es obligatorio" });
-    }
-    res.status(201).json(store.create(title.trim()));
-  });
+  app.post(
+    "/tasks",
+    handle(async (req, res) => {
+      const title = req.body?.title;
+      if (typeof title !== "string" || title.trim() === "") {
+        return res.status(400).json({ error: "El campo 'title' es obligatorio" });
+      }
+      if (title.trim().length > MAX_TITLE_LENGTH) {
+        return res.status(400).json({ error: `El título no puede superar ${MAX_TITLE_LENGTH} caracteres` });
+      }
+      res.status(201).json(await repo.create(title.trim()));
+    }),
+  );
 
-  app.patch("/tasks/:id", (req, res) => {
-    const { title, done } = req.body ?? {};
-    const task = store.update(Number(req.params.id), {
-      ...(typeof title === "string" && { title }),
-      ...(typeof done === "boolean" && { done }),
-    });
-    if (!task) return res.status(404).json({ error: "Tarea no encontrada" });
-    res.json(task);
-  });
+  app.patch(
+    "/tasks/:id",
+    handle(async (req, res) => {
+      const { title, done } = req.body ?? {};
+      const task = await repo.update(Number(req.params.id), {
+        ...(typeof title === "string" && { title }),
+        ...(typeof done === "boolean" && { done }),
+      });
+      if (!task) return res.status(404).json({ error: "Tarea no encontrada" });
+      res.json(task);
+    }),
+  );
 
-  app.delete("/tasks/:id", (req, res) => {
-    if (!store.remove(Number(req.params.id))) {
-      return res.status(404).json({ error: "Tarea no encontrada" });
-    }
-    res.status(204).send();
+  app.delete(
+    "/tasks/:id",
+    handle(async (req, res) => {
+      if (!(await repo.remove(Number(req.params.id)))) {
+        return res.status(404).json({ error: "Tarea no encontrada" });
+      }
+      res.status(204).send();
+    }),
+  );
+
+  // Manejador de errores: registra el detalle en el log y no lo expone al cliente.
+  app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
+    console.error(err);
+    res.status(500).json({ error: "Error interno" });
   });
 
   return app;
