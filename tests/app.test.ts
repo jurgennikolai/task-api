@@ -9,22 +9,19 @@ describe("tasks-api", () => {
     expect(res.body.status).toBe("ok");
   });
 
-  it("GET /tasks responde ok", async () => {
-    const res = await request(createApp()).get("/tasks");
+  it("GET /ready responde ready", async () => {
+    const res = await request(createApp()).get("/ready");
     expect(res.status).toBe(200);
-    expect(res.body.length).toBe(0);
   });
-  
 
   it("crea, lista, actualiza y borra una tarea", async () => {
     const app = createApp();
 
-    const created = await request(app).post("/tasks").send({ title: "Aprender git rebase" });
+    const created = await request(app).post("/tasks").send({ title: "Aprender Docker" });
     expect(created.status).toBe(201);
-    expect(created.body).toMatchObject({ id: 1, title: "Aprender git rebase", done: false });
+    expect(created.body).toMatchObject({ id: 1, title: "Aprender Docker", done: false });
 
-    const list = await request(app).get("/tasks");
-    expect(list.body).toHaveLength(1);
+    expect((await request(app).get("/tasks")).body).toHaveLength(1);
 
     const updated = await request(app).patch("/tasks/1").send({ done: true });
     expect(updated.body.done).toBe(true);
@@ -33,8 +30,24 @@ describe("tasks-api", () => {
     expect((await request(app).get("/tasks/1")).status).toBe(404);
   });
 
+  it("filtra tareas por estado", async () => {
+    const app = createApp();
+    await request(app).post("/tasks").send({ title: "pendiente" });
+    await request(app).post("/tasks").send({ title: "hecha" });
+    await request(app).patch("/tasks/2").send({ done: true });
+
+    const res = await request(app).get("/tasks?done=true");
+    expect(res.body).toHaveLength(1);
+    expect(res.body[0].title).toBe("hecha");
+  });
+
   it("rechaza una tarea sin título", async () => {
     const res = await request(createApp()).post("/tasks").send({});
+    expect(res.status).toBe(400);
+  });
+
+  it("rechaza un título de más de 100 caracteres", async () => {
+    const res = await request(createApp()).post("/tasks").send({ title: "x".repeat(101) });
     expect(res.status).toBe(400);
   });
 });
