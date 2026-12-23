@@ -20,12 +20,12 @@
   },
   "license": "MIT",
   "dependencies": {
-    "express": "^4.22.3",
+    "express": "^5.3.0",
     "pg": "^8.23.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@types/express": "^4.17.25",
+    "@types/express": "^5.0.6",
     "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",
     "@types/supertest": "^7.2.1",
