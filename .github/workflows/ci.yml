@@ -24,6 +24,7 @@ permissions:
 env:
   TRIVY_IMAGE: aquasec/trivy:0.77.0 # versión fija: Dependabot no la actualiza, revísala de vez en cuando
 
+# Trabajos
 jobs:
   quality:
     name: quality
