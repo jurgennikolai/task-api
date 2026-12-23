@@ -1,0 +1,11 @@
+# Quién debe aprobar los cambios en cada parte del repo.
+# Formato: patrón  @usuario-o-equipo. La última regla que coincide gana.
+# Reemplaza TU_USUARIO por tu usuario de GitHub. En una empresa aquí irían equipos, como @org/plataforma.
+
+*                     @jurgennikolai
+
+# Infraestructura y pipelines: en un equipo real, los aprobaría el equipo de plataforma/DevOps.
+/.github/             @jurgennikolai
+/Dockerfile           @jurgennikolai
+/deploy/              @jurgennikolai
+/scripts/             @jurgennikolai

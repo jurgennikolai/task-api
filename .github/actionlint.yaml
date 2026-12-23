@@ -1,0 +1,4 @@
+# Configuración de actionlint (linter de workflows de GitHub Actions).
+self-hosted-runner:
+  labels:
+    - tasks-api
