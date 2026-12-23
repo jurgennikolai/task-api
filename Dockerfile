@@ -1,6 +1,6 @@
 # ---------- Etapa 1: build ----------
 # Imagen con todo lo necesario para compilar (incluye devDependencies como TypeScript).
-FROM node:22-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /app
 
 # Primero solo los archivos de dependencias: si no cambian, Docker reutiliza esta capa
@@ -16,7 +16,7 @@ RUN npm run build \
 
 # ---------- Etapa 2: runtime ----------
 # Imagen final: solo lo necesario para ejecutar. Sin TypeScript, sin tests, sin código fuente.
-FROM node:22-alpine AS runtime
+FROM node:26-alpine AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 
