@@ -10,7 +10,7 @@ updates:
       # Agrupa las devDependencies en un solo PR para no llenarte de PRs.
       dev-dependencies:
         dependency-type: development
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 0
     commit-message:
       prefix: chore
 
@@ -18,12 +18,14 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    open-pull-requests-limit: 0
     commit-message:
       prefix: ci
-
+  
   - package-ecosystem: docker # la imagen base node:22-alpine del Dockerfile
     directory: /
     schedule:
       interval: weekly
+    open-pull-requests-limit: 0
     commit-message:
       prefix: build
