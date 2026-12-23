@@ -1,3 +1,9 @@
+# CI: se ejecuta en cada Pull Request hacia main y en cada push a main.
+#
+#   quality ──────────┐
+#   unit-tests ───────┼──► image (build + smoke test + escaneo de seguridad)
+#   integration-tests ┘
+#
 name: CI
 
 on:
@@ -6,31 +12,121 @@ on:
   push:
     branches: [master]
 
+# Si subes otro commit al mismo PR, cancela la ejecución anterior (ahorra minutos).
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Mínimo privilegio: el token del workflow solo puede leer el repo.
 permissions:
   contents: read
 
+env:
+  TRIVY_IMAGE: aquasec/trivy:0.77.0 # versión fija: Dependabot no la actualiza, revísala de vez en cuando
+
+# Trabajos
 jobs:
-  test:
-    name: test
+  quality:
+    name: quality
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Descargar el código
-        uses: actions/checkout@v5
-      - name: Instalar Node.js 22
-        uses: actions/setup-node@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
-      - name: Instalar dependencias
-        run: npm ci
+      - run: npm ci
+      - name: Lint (ESLint)
+        run: npm run lint
       - name: Revisar tipos
         run: npm run typecheck
-      - name: Ejecutar tests
-        run: npm test
-      - name: Compilar
-        run: npm run build
+      - name: Lint de los workflows (actionlint)
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12
+
+  unit-tests:
+    name: unit-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Tests unitarios con cobertura
+        run: npm run test:coverage
+      - name: Guardar el reporte de cobertura
+        if: always() # súbelo aunque los tests fallen, para poder investigar
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage/
+          retention-days: 7
+
+  integration-tests:
+    name: integration-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Un contenedor de PostgreSQL que vive mientras dura el job.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: tasks
+          POSTGRES_PASSWORD: tasks # solo existe dentro de este job efímero: no es un secreto real
+          POSTGRES_DB: tasks_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tasks -d tasks_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://tasks:tasks@localhost:5432/tasks_test
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Tests de integración contra PostgreSQL
+        run: npm run test:integration
+
+  image:
+    name: image
+    needs: [quality, unit-tests, integration-tests] # solo si todo lo anterior pasó
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Escanear el repositorio (dependencias, secretos y Dockerfile)
+        run: |
+          docker run --rm -v "$PWD:/repo" "$TRIVY_IMAGE" fs \
+            --scanners vuln,secret,misconfig \
+            --severity HIGH,CRITICAL --ignore-unfixed \
+            --skip-dirs node_modules \
+            --exit-code 1 /repo
+
+      - name: Construir la imagen
+        run: docker build -t tasks-api:ci .
+
+      - name: Smoke test de la imagen
+        run: |
+          docker run -d --name api -p 3000:3000 tasks-api:ci
+          for _ in $(seq 1 15); do
+            curl -fsS localhost:3000/health && exit 0
+            sleep 1
+          done
+          docker logs api
+          exit 1
+
+      - name: Escanear la imagen
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" image \
+            --severity HIGH,CRITICAL --ignore-unfixed \
+            --exit-code 1 tasks-api:ci
