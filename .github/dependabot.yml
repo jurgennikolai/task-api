@@ -1,0 +1,29 @@
+# Dependabot revisa cada semana si hay versiones nuevas y abre PRs para actualizarlas.
+# Esos PRs pasan por el mismo CI que cualquier otro: si algo se rompe, lo verás antes de mergear.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      # Agrupa las devDependencies en un solo PR para no llenarte de PRs.
+      dev-dependencies:
+        dependency-type: development
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: chore
+
+  - package-ecosystem: github-actions # actions/checkout, docker/build-push-action, etc.
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+
+  - package-ecosystem: docker # la imagen base node:22-alpine del Dockerfile
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build

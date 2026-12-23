@@ -1,0 +1,41 @@
+# Escaneo de seguridad nocturno.
+# Una imagen que hoy no tiene vulnerabilidades conocidas puede tenerlas mañana: cada día se publican CVEs nuevos.
+# Por eso no basta con escanear al construir: se vuelve a escanear lo que está desplegado.
+name: Security nightly
+
+on:
+  schedule:
+    - cron: "0 8 * * *" # todos los días a las 08:00 UTC (03:00 en Lima)
+  workflow_dispatch: # y con un botón, para probarlo
+
+permissions:
+  contents: read
+  packages: read # descargar la imagen privada de GHCR
+  issues: write # abrir un issue si encuentra algo
+
+jobs:
+  scan:
+    name: scan-main-image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Login en GitHub Container Registry
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Escanear la imagen de main
+        id: scan
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}:main"
+          docker pull "$IMAGE"
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.77.0 image \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$IMAGE" | tee trivy.txt
+
+      - name: Abrir un issue si hay vulnerabilidades
+        if: failure() && steps.scan.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/issues" \
+            -f title="Vulnerabilidades HIGH/CRITICAL en la imagen de main ($(date -u +%F))" \
+            -f body="El escaneo nocturno encontró vulnerabilidades con arreglo disponible. Detalle: ${RUN_URL}"
